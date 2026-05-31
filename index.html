@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0f172a">
+<title>💊 InsuCalc — โรงพยาบาลโพนทอง</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+  body{background:linear-gradient(145deg,#0f172a 0%,#1e293b 50%,#0f172a 100%);min-height:100vh;font-family:'Sarabun','Noto Sans Thai',sans-serif;color:#f1f5f9;}
+  #app{max-width:430px;margin:0 auto;position:relative;min-height:100vh;}
+  input:focus{border-color:rgba(99,102,241,0.6)!important;box-shadow:0 0 0 3px rgba(99,102,241,0.15);outline:none;}
+  input::placeholder{color:#475569;}
+  input[type=number]::-webkit-inner-spin-button{opacity:0.3;}
+  button{font-family:'Sarabun','Noto Sans Thai',sans-serif;}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+<script type="text/babel">
+const { useState } = React;
+
+const MEAL_TIMES = [
+  { key: "morning", label: "🌅 เช้า", time: "06:00–09:00" },
+  { key: "noon", label: "☀️ เที่ยง", time: "11:00–13:00" },
+  { key: "evening", label: "🌆 เย็น", time: "17:00–19:00" },
+  { key: "bedtime", label: "🌙 ก่อนนอน", time: "21:00–22:00", isLantus: true },
+];
+
+const SUGAR_STATUS = (val) => {
+  if (!val) return null;
+  if (val < 70) return { label: "ต่ำมาก ⚠️", color: "#ef4444", bg: "#fef2f2", warn: "น้ำตาลต่ำ! จิบน้ำหวานครึ่งแก้ว หรืออมลูกอม 1-3 เม็ดทันที" };
+  if (val < 100) return { label: "ปกติ ✓", color: "#22c55e", bg: "#f0fdf4" };
+  if (val < 140) return { label: "ดี ✓", color: "#16a34a", bg: "#f0fdf4" };
+  if (val < 180) return { label: "สูงเล็กน้อย", color: "#f59e0b", bg: "#fffbeb" };
+  if (val < 250) return { label: "สูง ⚠️", color: "#f97316", bg: "#fff7ed" };
+  return { label: "สูงมาก ⚠️", color: "#dc2626", bg: "#fef2f2", warn: "น้ำตาลสูงมาก กรุณาปรึกษาแพทย์หรือพยาบาล" };
+};
+
+const FOOD_DB = [
+  {
+    category: "🍚 แป้ง / Starch", color: "#f59e0b",
+    bg: "rgba(245,158,11,0.08)", border: "rgba(245,158,11,0.25)", carbPer: 18,
+    items: [
+      { name: "ข้าวสวย", unit: "ทัพพี", carbPer: 18, emoji: "🍚" },
+      { name: "ข้าวเหนียว", unit: "ทัพพี", carbPer: 18, emoji: "🍙" },
+      { name: "ขนมปัง", unit: "แผ่น", carbPer: 18, emoji: "🍞" },
+      { name: "ก๋วยเตี๋ยว (สุก)", unit: "ทัพพี", carbPer: 18, emoji: "🍜" },
+      { name: "มันฝรั่ง", unit: "ชิ้น (กลาง)", carbPer: 18, emoji: "🥔" },
+      { name: "ข้าวโพด", unit: "ฝัก (กลาง)", carbPer: 18, emoji: "🌽" },
+    ],
+  },
+  {
+    category: "🍎 ผลไม้ / Fruits", color: "#ef4444",
+    bg: "rgba(239,68,68,0.08)", border: "rgba(239,68,68,0.25)", carbPer: 15,
+    items: [
+      { name: "แอปเปิล / กีวี / ส้ม", unit: "ผล", carbPer: 15, emoji: "🍎" },
+      { name: "กล้วยหอม", unit: "ผล", carbPer: 15, emoji: "🍌" },
+      { name: "กล้วยน้ำว้า", unit: "ผล (กลาง)", carbPer: 15, emoji: "🍌" },
+      { name: "มังคุด / ลิ้นจี่ / รามบูตัน", unit: "4-5 ผล", carbPer: 15, emoji: "🍇" },
+      { name: "ลำไย / องุ่น", unit: "4-5 ผล", carbPer: 15, emoji: "🍇" },
+      { name: "สตรอว์เบอร์รี่", unit: "4-5 ผล", carbPer: 15, emoji: "🍓" },
+      { name: "สับปะรด / มะละกอ / เมล่อน", unit: "6-8 ชิ้น", carbPer: 15, emoji: "🍍" },
+      { name: "แตงโม", unit: "8-10 ชิ้น", carbPer: 15, emoji: "🍉" },
+      { name: "มะม่วง / แก้วมังกร / ฝรั่ง", unit: "½ ผล", carbPer: 15, emoji: "🥭" },
+    ],
+  },
+  {
+    category: "🥛 นม / Dairy", color: "#38bdf8",
+    bg: "rgba(56,189,248,0.08)", border: "rgba(56,189,248,0.25)", carbPer: 12,
+    items: [
+      { name: "นมสด", unit: "240 mL (1 กล่อง)", carbPer: 12, emoji: "🥛" },
+      { name: "นมระเหย", unit: "120 mL", carbPer: 12, emoji: "🥛" },
+      { name: "โยเกิร์ตรสธรรมชาติ", unit: "1 ถ้วย", carbPer: 12, emoji: "🫙" },
+    ],
+  },
+  {
+    category: "🥕 ผัก / Vegetables", color: "#22c55e",
+    bg: "rgba(34,197,94,0.08)", border: "rgba(34,197,94,0.25)", carbPer: 5,
+    items: [
+      { name: "ผักหัว (แครอท มันเทศ ฯ)", unit: "1 ทัพพี", carbPer: 5, emoji: "🥕" },
+      { name: "ผักใบ (คะน้า ผักบุ้ง ฯ)", unit: "ไม่จำกัด", carbPer: 0, emoji: "🥬", free: true },
+    ],
+  },
+];
+
+const defaultForm = () => ({ sugar: "", carb: "", icr: "", correctionTarget: "120", correctionFactor: "", basalDose: "" });
+
+function App() {
+  const [page, setPage] = useState("home");
+  const [carbItems, setCarbItems] = useState([]);
+  const [extraCarbs, setExtraCarbs] = useState([]);
+  const [extraForm, setExtraForm] = useState({ label: "", grams: "" });
+  const [selectedMeal, setSelectedMeal] = useState("morning");
+  const [form, setForm] = useState(defaultForm());
+  const [result, setResult] = useState(null);
+  const [history, setHistory] = useState([]);
+  const [settings, setSettings] = useState({
+    patientName: "", hn: "",
+    icr: { morning: "10", noon: "10", evening: "10" },
+    correctionFactor: "50", correctionTarget: "120", lantusDose: "",
+  });
+  const [settingsForm, setSettingsForm] = useState(null);
+  const [confirmed, setConfirmed] = useState(false);
+
+  const meal = MEAL_TIMES.find((m) => m.key === selectedMeal);
+  const sugarStatus = SUGAR_STATUS(Number(form.sugar));
+
+  const calcInsulin = () => {
+    const sugar = parseFloat(form.sugar);
+    const carb = parseFloat(form.carb);
+    const icr = parseFloat(form.icr || settings.icr[selectedMeal]);
+    const cf = parseFloat(form.correctionFactor || settings.correctionFactor);
+    const target = parseFloat(form.correctionTarget || settings.correctionTarget);
+    if (!sugar || !carb || !icr) return;
+    const mealDose = carb / icr;
+    const correctionDose = cf > 0 ? (sugar - target) / cf : 0;
+    const totalDose = Math.max(0, Math.round(mealDose + correctionDose));
+    setResult({
+      mealDose: Math.round(mealDose * 10) / 10,
+      correctionDose: Math.round(correctionDose * 10) / 10,
+      totalDose, sugar, carb, icr,
+      meal: meal.label,
+      time: new Date().toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" }),
+      date: new Date().toLocaleDateString("th-TH", { day: "numeric", month: "short" }),
+    });
+    setConfirmed(false);
+  };
+
+  const confirmInjection = () => {
+    if (!result) return;
+    setHistory((h) => [{ ...result, id: Date.now(), injected: true }, ...h]);
+    setConfirmed(true);
+  };
+
+  const reset = () => { setForm(defaultForm()); setResult(null); setConfirmed(false); };
+  const openSettings = () => { setSettingsForm(JSON.parse(JSON.stringify(settings))); setPage("settings"); };
+  const saveSettings = () => { setSettings(settingsForm); setPage("home"); };
+
+  const totalCarbFromItems = carbItems.reduce((s, i) => s + i.carbPer * i.qty, 0) + extraCarbs.reduce((s, e) => s + Number(e.grams || 0), 0);
+
+  const applyCarb = () => { setForm((f) => ({ ...f, carb: String(Math.round(totalCarbFromItems)) })); setPage("calc"); };
+
+  const addExtraCarb = () => {
+    const g = parseFloat(extraForm.grams);
+    if (!g || g <= 0) return;
+    setExtraCarbs((prev) => [...prev, { id: Date.now(), label: extraForm.label || "อาหารอื่น", grams: g }]);
+    setExtraForm({ label: "", grams: "" });
+  };
+
+  const removeExtraCarb = (id) => setExtraCarbs((prev) => prev.filter((e) => e.id !== id));
+
+  const setCarbQty = (id, delta) => {
+    setCarbItems((items) => items.map((it) => it.id === id ? { ...it, qty: Math.max(0, it.qty + delta) } : it).filter((it) => it.qty > 0));
+  };
+
+  const addCarbItem = (item) => {
+    setCarbItems((items) => {
+      const existing = items.find((i) => i.id === item.id);
+      if (existing) return items.map((i) => i.id === item.id ? { ...i, qty: i.qty + 1 } : i);
+      return [...items, { ...item, qty: 1 }];
+    });
+  };
+
+  // ── STYLES ──
+  const s = {
+    card: { background: "rgba(30,41,59,0.8)", border: "1px solid rgba(99,102,241,0.15)", borderRadius: 16, padding: 20, margin: "0 16px 16px" },
+    label: { fontSize: 13, color: "#94a3b8", marginBottom: 6, display: "block", fontWeight: 600 },
+    input: { width: "100%", background: "rgba(15,23,42,0.8)", border: "1px solid rgba(99,102,241,0.3)", borderRadius: 10, padding: "12px 14px", color: "#f1f5f9", fontSize: 18, fontFamily: "inherit", outline: "none", boxSizing: "border-box" },
+    mealTab: (active) => ({ flex: 1, padding: "10px 4px", borderRadius: 10, border: "none", background: active ? "linear-gradient(135deg,#6366f1,#4f46e5)" : "rgba(15,23,42,0.5)", color: active ? "#fff" : "#94a3b8", fontSize: 12, fontWeight: active ? 700 : 500, cursor: "pointer", textAlign: "center", transition: "all 0.2s", fontFamily: "inherit" }),
+    calcBtn: { width: "100%", padding: "15px", borderRadius: 12, border: "none", background: "linear-gradient(135deg,#6366f1 0%,#38bdf8 100%)", color: "#fff", fontSize: 17, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", letterSpacing: 0.5, boxShadow: "0 4px 24px rgba(99,102,241,0.4)" },
+    confirmBtn: { width: "100%", padding: "15px", borderRadius: 12, border: "none", background: "linear-gradient(135deg,#22c55e 0%,#16a34a 100%)", color: "#fff", fontSize: 17, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", boxShadow: "0 4px 16px rgba(34,197,94,0.35)" },
+    navBar: { position: "fixed", bottom: 0, left: "50%", transform: "translateX(-50%)", width: "100%", maxWidth: 430, background: "rgba(15,23,42,0.97)", backdropFilter: "blur(16px)", borderTop: "1px solid rgba(99,102,241,0.2)", display: "flex", padding: "8px 0 12px" },
+    navItem: (active) => ({ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 3, background: "none", border: "none", color: active ? "#818cf8" : "#475569", fontSize: 10, fontWeight: active ? 700 : 500, cursor: "pointer", fontFamily: "inherit", padding: "4px 0" }),
+    sectionTitle: { fontSize: 16, fontWeight: 700, color: "#e2e8f0", marginBottom: 12 },
+    halfCard: { flex: 1, background: "rgba(30,41,59,0.8)", border: "1px solid rgba(99,102,241,0.15)", borderRadius: 12, padding: 14 },
+  };
+
+  const renderCarbCalc = () => (
+    <div style={{ paddingBottom: 100 }}>
+      <div style={{ position: "sticky", top: 60, zIndex: 5, background: "rgba(15,23,42,0.97)", backdropFilter: "blur(10px)", padding: "12px 16px", borderBottom: "1px solid rgba(99,102,241,0.2)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <div>
+          <div style={{ fontSize: 12, color: "#94a3b8" }}>Carb รวม</div>
+          <div style={{ fontSize: 32, fontWeight: 800, color: "#38bdf8", lineHeight: 1 }}>{Math.round(totalCarbFromItems)} <span style={{ fontSize: 16, color: "#64748b" }}>กรัม</span></div>
+        </div>
+        <button onClick={applyCarb} style={{ background: "linear-gradient(135deg,#6366f1,#38bdf8)", border: "none", borderRadius: 12, padding: "12px 20px", color: "#fff", fontWeight: 700, fontSize: 15, cursor: "pointer", fontFamily: "inherit" }}>ใช้ค่านี้ →</button>
+      </div>
+
+      {carbItems.length > 0 && (
+        <div style={{ margin: "12px 16px 0", padding: 14, background: "rgba(99,102,241,0.08)", border: "1px solid rgba(99,102,241,0.2)", borderRadius: 14 }}>
+          <div style={{ fontSize: 13, fontWeight: 700, color: "#a5b4fc", marginBottom: 10 }}>รายการที่เลือก</div>
+          {carbItems.map((it) => (
+            <div key={it.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+              <div style={{ fontSize: 13, color: "#e2e8f0", flex: 1 }}>{it.emoji} {it.name}</div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <button onClick={() => setCarbQty(it.id, -1)} style={{ width: 28, height: 28, borderRadius: 8, border: "none", background: "rgba(239,68,68,0.2)", color: "#ef4444", fontSize: 18, cursor: "pointer" }}>−</button>
+                <span style={{ fontSize: 15, fontWeight: 700, minWidth: 20, textAlign: "center" }}>{it.qty}</span>
+                <button onClick={() => setCarbQty(it.id, 1)} style={{ width: 28, height: 28, borderRadius: 8, border: "none", background: "rgba(34,197,94,0.2)", color: "#22c55e", fontSize: 18, cursor: "pointer" }}>+</button>
+                <span style={{ fontSize: 12, color: "#64748b", minWidth: 50, textAlign: "right" }}>{it.carbPer * it.qty} g</span>
+              </div>
+            </div>
+          ))}
+          <button onClick={() => { setCarbItems([]); setExtraCarbs([]); }} style={{ marginTop: 6, background: "none", border: "1px solid #475569", borderRadius: 8, color: "#64748b", padding: "6px 14px", cursor: "pointer", fontSize: 12, fontFamily: "inherit" }}>ล้างทั้งหมด</button>
+        </div>
+      )}
+
+      {FOOD_DB.map((cat) => (
+        <div key={cat.category} style={{ margin: "12px 16px 0" }}>
+          <div style={{ fontSize: 14, fontWeight: 700, color: cat.color, marginBottom: 8 }}>
+            {cat.category} <span style={{ fontSize: 12, fontWeight: 500, color: "#64748b" }}>1 ส่วน = {cat.carbPer} g carb</span>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+            {cat.items.map((item) => {
+              const id = cat.category + item.name;
+              const selected = carbItems.find((i) => i.id === id);
+              return (
+                <button key={item.name} onClick={() => !item.free && addCarbItem({ ...item, id })}
+                  style={{ background: selected ? cat.bg : "rgba(30,41,59,0.7)", border: `1px solid ${selected ? cat.border : "rgba(99,102,241,0.12)"}`, borderRadius: 12, padding: "10px 12px", textAlign: "left", cursor: item.free ? "default" : "pointer", color: "#f1f5f9", fontFamily: "inherit", opacity: item.free ? 0.6 : 1, transition: "all 0.15s" }}>
+                  <div style={{ fontSize: 20, marginBottom: 3 }}>{item.emoji}</div>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: "#e2e8f0", lineHeight: 1.3 }}>{item.name}</div>
+                  <div style={{ fontSize: 11, color: "#64748b", marginTop: 3 }}>{item.unit}</div>
+                  {!item.free && <div style={{ fontSize: 12, fontWeight: 700, color: cat.color, marginTop: 4 }}>{item.carbPer} g</div>}
+                  {item.free && <div style={{ fontSize: 11, color: "#22c55e", marginTop: 4 }}>ไม่นับ Carb</div>}
+                  {selected && <div style={{ fontSize: 12, color: cat.color, fontWeight: 700, marginTop: 4 }}>✓ ×{selected.qty}</div>}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+
+      <div style={{ margin: "16px 16px 0", padding: 16, background: "rgba(168,85,247,0.07)", border: "1px solid rgba(168,85,247,0.25)", borderRadius: 16 }}>
+        <div style={{ fontSize: 14, fontWeight: 700, color: "#c084fc", marginBottom: 4 }}>🏷️ อาหารอื่น / อ่านจากฉลาก</div>
+        <div style={{ fontSize: 12, color: "#64748b", marginBottom: 12 }}>กรอก Carb จากฉลากขนม/อาหารสำเร็จรูป หรืออาหารที่ไม่มีในรายการ</div>
+        {extraCarbs.map((e) => (
+          <div key={e.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8, padding: "8px 12px", background: "rgba(168,85,247,0.1)", borderRadius: 10 }}>
+            <div>
+              <div style={{ fontSize: 13, fontWeight: 600, color: "#e2e8f0" }}>🏷️ {e.label}</div>
+              <div style={{ fontSize: 12, color: "#c084fc", fontWeight: 700 }}>{e.grams} g carb</div>
+            </div>
+            <button onClick={() => removeExtraCarb(e.id)} style={{ background: "rgba(239,68,68,0.15)", border: "none", borderRadius: 8, color: "#ef4444", width: 28, height: 28, cursor: "pointer", fontSize: 16 }}>×</button>
+          </div>
+        ))}
+        <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: extraCarbs.length > 0 ? 10 : 0 }}>
+          <input type="text" placeholder="ชื่ออาหาร (ไม่บังคับ) เช่น คุกกี้ช็อก" value={extraForm.label}
+            onChange={(e) => setExtraForm((f) => ({ ...f, label: e.target.value }))}
+            style={{ width: "100%", background: "rgba(15,23,42,0.8)", border: "1px solid rgba(168,85,247,0.3)", borderRadius: 10, padding: "10px 14px", color: "#f1f5f9", fontSize: 14, fontFamily: "inherit", outline: "none", boxSizing: "border-box" }} />
+          <div style={{ display: "flex", gap: 8 }}>
+            <input type="number" inputMode="decimal" placeholder="Carb จากฉลาก (กรัม)" value={extraForm.grams}
+              onChange={(e) => setExtraForm((f) => ({ ...f, grams: e.target.value }))}
+              style={{ flex: 1, background: "rgba(15,23,42,0.8)", border: "1px solid rgba(168,85,247,0.3)", borderRadius: 10, padding: "10px 14px", color: "#f1f5f9", fontSize: 16, fontFamily: "inherit", outline: "none" }} />
+            <button onClick={addExtraCarb} style={{ background: "linear-gradient(135deg,#a855f7,#7c3aed)", border: "none", borderRadius: 10, padding: "10px 18px", color: "#fff", fontWeight: 700, fontSize: 14, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}>+ เพิ่ม</button>
+          </div>
+          <div style={{ fontSize: 11, color: "#64748b" }}>💡 ดูจาก "คาร์โบไฮเดรตทั้งหมด" บนฉลากโภชนาการ</div>
+        </div>
+      </div>
+    </div>
+  );
+
+  const renderCalc = () => {
+    const isLantus = meal && meal.isLantus;
+    const lantusConfirmEntry = () => {
+      setHistory((h) => [{ mealDose: 0, correctionDose: 0, totalDose: Number(settings.lantusDose) || 0, sugar: Number(form.sugar), carb: 0, isLantus: true, meal: meal.label, time: new Date().toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" }), date: new Date().toLocaleDateString("th-TH", { day: "numeric", month: "short" }), id: Date.now() }, ...h]);
+      setConfirmed(true);
+    };
+    return (
+      <div style={{ paddingBottom: 80 }}>
+        <div style={{ ...s.card, padding: "14px 16px" }}>
+          <div style={s.label}>มื้ออาหาร</div>
+          <div style={{ display: "flex", gap: 6 }}>
+            {MEAL_TIMES.map((m) => (
+              <button key={m.key} style={s.mealTab(selectedMeal === m.key)} onClick={() => { setSelectedMeal(m.key); reset(); }}>
+                <div style={{ fontSize: 16 }}>{m.label.split(" ")[0]}</div>
+                <div>{m.label.split(" ")[1]}</div>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div style={s.card}>
+          <label style={s.label}>🩸 ระดับน้ำตาลในเลือด (mg/dL)</label>
+          <input type="number" inputMode="numeric" placeholder="เช่น 150" value={form.sugar}
+            onChange={(e) => { setForm({ ...form, sugar: e.target.value }); setResult(null); }} style={s.input} />
+          {sugarStatus && (
+            <div style={{ marginTop: 8, padding: "8px 12px", borderRadius: 8, background: sugarStatus.bg + "33", border: `1px solid ${sugarStatus.color}44`, color: sugarStatus.color, fontSize: 13, fontWeight: 600 }}>
+              {sugarStatus.label}
+              {sugarStatus.warn && <div style={{ fontSize: 12, marginTop: 4, fontWeight: 500 }}>{sugarStatus.warn}</div>}
+            </div>
+          )}
+        </div>
+
+        {isLantus ? (
+          <>
+            <div style={{ ...s.card, border: "1px solid rgba(250,204,21,0.3)" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14 }}>
+                <div style={{ fontSize: 30 }}>💉</div>
+                <div>
+                  <div style={{ fontSize: 15, fontWeight: 700, color: "#fde047" }}>Lantus (Glargine)</div>
+                  <div style={{ fontSize: 12, color: "#94a3b8" }}>ยาออกฤทธิ์ยาว — ไม่คำนวณตาม Carb</div>
+                </div>
+              </div>
+              <div style={{ background: "rgba(250,204,21,0.07)", borderRadius: 12, padding: 16, border: "1px solid rgba(250,204,21,0.15)", textAlign: "center" }}>
+                <div style={{ fontSize: 13, color: "#94a3b8", marginBottom: 6 }}>ขนาดยาที่แพทย์กำหนด</div>
+                <div style={{ fontSize: 60, fontWeight: 800, color: "#fde047", lineHeight: 1 }}>{settings.lantusDose || "—"}</div>
+                <div style={{ fontSize: 18, color: "#94a3b8", marginTop: 6 }}>units</div>
+              </div>
+              {!settings.lantusDose && <div style={{ marginTop: 10, fontSize: 12, color: "#f59e0b", padding: "8px 12px", background: "rgba(245,158,11,0.1)", borderRadius: 8 }}>⚠️ ยังไม่ได้ตั้งค่าขนาด Lantus — ไปที่ ⚙️ ตั้งค่า</div>}
+              <div style={{ marginTop: 10, fontSize: 12, color: "#64748b" }}>📌 ฉีดเวลาเดิมทุกคืน ไม่ต้องปรับตามอาหารหรือ Carb</div>
+            </div>
+            <div style={{ padding: "0 16px 16px" }}>
+              {!confirmed ? (
+                <button style={s.confirmBtn} onClick={lantusConfirmEntry} disabled={!form.sugar}>✅ ยืนยันว่าฉีด Lantus {settings.lantusDose || "—"} units แล้ว</button>
+              ) : (
+                <div style={{ textAlign: "center", padding: 16, background: "rgba(34,197,94,0.1)", borderRadius: 12, border: "1px solid rgba(34,197,94,0.3)" }}>
+                  <div style={{ fontSize: 24 }}>✅</div>
+                  <div style={{ color: "#22c55e", fontWeight: 700, marginTop: 4 }}>บันทึกการฉีด Lantus แล้ว</div>
+                  <button onClick={reset} style={{ marginTop: 12, background: "none", border: "1px solid #475569", borderRadius: 8, color: "#94a3b8", padding: "8px 20px", cursor: "pointer", fontFamily: "inherit", fontSize: 14 }}>บันทึกรอบใหม่</button>
+                </div>
+              )}
+            </div>
+          </>
+        ) : (
+          <>
+            <div style={s.card}>
+              <label style={s.label}>🍚 ปริมาณคาร์โบไฮเดรต (กรัม)</label>
+              <input type="number" inputMode="numeric" placeholder="เช่น 60" value={form.carb}
+                onChange={(e) => { setForm({ ...form, carb: e.target.value }); setResult(null); }} style={s.input} />
+              <div style={{ marginTop: 8, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                <div style={{ fontSize: 12, color: "#64748b" }}>ข้าว 1 ทัพพี ≈ 18g • ผลไม้ 1 ชิ้น ≈ 15g • นม 1 กล่อง ≈ 12g</div>
+                <button onClick={() => setPage("carbcalc")} style={{ flexShrink: 0, marginLeft: 8, background: "rgba(56,189,248,0.15)", border: "1px solid rgba(56,189,248,0.3)", borderRadius: 8, color: "#38bdf8", padding: "6px 12px", fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>🧮 นับ Carb</button>
+              </div>
+            </div>
+
+            <div style={s.card}>
+              <div style={s.sectionTitle}>⚙️ ค่าการปรับขนาดยา</div>
+              <div style={{ display: "flex", gap: 10 }}>
+                <div style={{ flex: 1 }}>
+                  <label style={s.label}>ICR (g Carb / 1 unit)</label>
+                  <input type="number" inputMode="numeric" placeholder={settings.icr[selectedMeal]} value={form.icr}
+                    onChange={(e) => { setForm({ ...form, icr: e.target.value }); setResult(null); }} style={{ ...s.input, fontSize: 16 }} />
+                </div>
+                <div style={{ flex: 1 }}>
+                  <label style={s.label}>Correction Factor</label>
+                  <input type="number" inputMode="numeric" placeholder={settings.correctionFactor} value={form.correctionFactor}
+                    onChange={(e) => { setForm({ ...form, correctionFactor: e.target.value }); setResult(null); }} style={{ ...s.input, fontSize: 16 }} />
+                </div>
+              </div>
+              <div style={{ marginTop: 10 }}>
+                <label style={s.label}>เป้าหมายน้ำตาล (mg/dL)</label>
+                <input type="number" inputMode="numeric" placeholder={settings.correctionTarget} value={form.correctionTarget}
+                  onChange={(e) => { setForm({ ...form, correctionTarget: e.target.value }); setResult(null); }} style={{ ...s.input, fontSize: 16 }} />
+              </div>
+              <div style={{ fontSize: 11, color: "#64748b", marginTop: 6 }}>ค่าเริ่มต้นจากการตั้งค่าของท่าน — แพทย์จะเป็นผู้กำหนด</div>
+            </div>
+
+            <div style={{ padding: "0 16px 16px" }}>
+              <button style={s.calcBtn} onClick={calcInsulin}>คำนวณขนาดยาอินซูลิน</button>
+            </div>
+
+            {result && (
+              <>
+                <div style={{ background: "rgba(99,102,241,0.13)", border: "1.5px solid rgba(99,102,241,0.33)", borderRadius: 16, padding: 20, margin: "0 16px 16px" }}>
+                  <div style={{ fontSize: 13, color: "#94a3b8", marginBottom: 4 }}>ขนาดยาที่แนะนำ {meal.label}</div>
+                  <div style={{ display: "flex", alignItems: "flex-end", gap: 8 }}>
+                    <div style={{ fontSize: 56, fontWeight: 800, lineHeight: 1, letterSpacing: -2, color: "#818cf8" }}>{result.totalDose}</div>
+                    <div style={{ fontSize: 20, color: "#94a3b8", marginBottom: 8 }}>units</div>
+                  </div>
+                  <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+                    <div style={s.halfCard}>
+                      <div style={{ fontSize: 11, color: "#64748b" }}>Meal dose</div>
+                      <div style={{ fontSize: 22, fontWeight: 700, color: "#a5b4fc" }}>{result.mealDose} u</div>
+                      <div style={{ fontSize: 11, color: "#64748b" }}>{result.carb}g ÷ {result.icr}</div>
+                    </div>
+                    <div style={{ ...s.halfCard, borderColor: "rgba(56,189,248,0.3)" }}>
+                      <div style={{ fontSize: 11, color: "#64748b" }}>Correction dose</div>
+                      <div style={{ fontSize: 22, fontWeight: 700, color: result.correctionDose > 0 ? "#38bdf8" : "#64748b" }}>{result.correctionDose > 0 ? "+" : ""}{result.correctionDose} u</div>
+                      <div style={{ fontSize: 11, color: "#64748b" }}>{result.sugar} → {form.correctionTarget || settings.correctionTarget}</div>
+                    </div>
+                  </div>
+                  <div style={{ marginTop: 12, padding: "10px 12px", background: "rgba(99,102,241,0.1)", borderRadius: 10, fontSize: 13, color: "#94a3b8" }}>📌 นี่คือค่าประมาณจากสูตรคำนวณ กรุณายืนยันกับแพทย์หรือพยาบาลก่อนฉีดยาเสมอ</div>
+                </div>
+                <div style={{ padding: "0 16px 16px" }}>
+                  {!confirmed ? (
+                    <button style={s.confirmBtn} onClick={confirmInjection}>✅ ยืนยันว่าฉีดยาแล้ว {result.totalDose} units</button>
+                  ) : (
+                    <div style={{ textAlign: "center", padding: 16, background: "rgba(34,197,94,0.1)", borderRadius: 12, border: "1px solid rgba(34,197,94,0.3)" }}>
+                      <div style={{ fontSize: 24 }}>✅</div>
+                      <div style={{ color: "#22c55e", fontWeight: 700, marginTop: 4 }}>บันทึกการฉีดยาแล้ว</div>
+                      <button onClick={reset} style={{ marginTop: 12, background: "none", border: "1px solid #475569", borderRadius: 8, color: "#94a3b8", padding: "8px 20px", cursor: "pointer", fontFamily: "inherit", fontSize: 14 }}>บันทึกรอบใหม่</button>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+          </>
+        )}
+      </div>
+    );
+  };
+
+  const renderHistory = () => (
+    <div style={{ padding: "16px 16px 80px" }}>
+      <div style={{ fontSize: 16, fontWeight: 700, color: "#e2e8f0", marginBottom: 16 }}>📋 ประวัติการฉีดยา (session นี้)</div>
+      {history.length === 0 ? (
+        <div style={{ textAlign: "center", color: "#475569", padding: 40 }}>
+          <div style={{ fontSize: 40 }}>💉</div>
+          <div style={{ marginTop: 8 }}>ยังไม่มีประวัติในเซสชันนี้</div>
+        </div>
+      ) : history.map((h) => (
+        <div key={h.id} style={{ ...s.card, marginBottom: 12 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
+            <div style={{ fontSize: 14, fontWeight: 700, color: "#e2e8f0" }}>{h.meal}</div>
+            <div style={{ fontSize: 12, color: "#64748b" }}>{h.date} {h.time}</div>
+          </div>
+          <div style={{ display: "flex", gap: 16 }}>
+            <div><div style={{ fontSize: 11, color: "#64748b" }}>น้ำตาล</div><div style={{ fontSize: 18, fontWeight: 700, color: "#38bdf8" }}>{h.sugar} mg/dL</div></div>
+            <div><div style={{ fontSize: 11, color: "#64748b" }}>Carb</div><div style={{ fontSize: 18, fontWeight: 700, color: h.isLantus ? "#fde047" : "#a5b4fc" }}>{h.isLantus ? "Lantus" : `${h.carb} g`}</div></div>
+            <div><div style={{ fontSize: 11, color: "#64748b" }}>ยาที่ฉีด</div><div style={{ fontSize: 18, fontWeight: 700, color: "#22c55e" }}>{h.totalDose} units</div></div>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+
+  const renderSettings = () => (
+    <div style={{ padding: "16px 16px 80px" }}>
+      <div style={{ fontSize: 16, fontWeight: 700, color: "#e2e8f0", marginBottom: 12 }}>⚙️ ตั้งค่าข้อมูลผู้ป่วย</div>
+      <div style={s.card}>
+        <label style={s.label}>ชื่อ-สกุล</label>
+        <input style={{ ...s.input, fontSize: 16 }} value={settingsForm.patientName} onChange={(e) => setSettingsForm({ ...settingsForm, patientName: e.target.value })} placeholder="ชื่อผู้ป่วย" />
+        <div style={{ marginTop: 12 }}>
+          <label style={s.label}>HN</label>
+          <input style={{ ...s.input, fontSize: 16 }} value={settingsForm.hn} onChange={(e) => setSettingsForm({ ...settingsForm, hn: e.target.value })} placeholder="หมายเลขผู้ป่วย" />
+        </div>
+      </div>
+      <div style={s.card}>
+        <div style={{ fontSize: 16, fontWeight: 700, color: "#e2e8f0", marginBottom: 12 }}>ICR (g Carb ต่อ 1 unit) แต่ละมื้อ</div>
+        {MEAL_TIMES.filter((m) => !m.isLantus).map((m) => (
+          <div key={m.key} style={{ display: "flex", alignItems: "center", marginBottom: 10 }}>
+            <div style={{ width: 80, fontSize: 13, color: "#94a3b8" }}>{m.label}</div>
+            <input type="number" style={{ ...s.input, fontSize: 16, flex: 1 }} value={settingsForm.icr[m.key]}
+              onChange={(e) => setSettingsForm({ ...settingsForm, icr: { ...settingsForm.icr, [m.key]: e.target.value } })} placeholder="10" />
+          </div>
+        ))}
+      </div>
+      <div style={s.card}>
+        <div style={{ fontSize: 16, fontWeight: 700, color: "#fde047", marginBottom: 12 }}>🌙 Lantus ก่อนนอน</div>
+        <label style={s.label}>ขนาดยา Lantus ที่แพทย์กำหนด (units)</label>
+        <input type="number" style={{ ...s.input, fontSize: 18 }} value={settingsForm.lantusDose}
+          onChange={(e) => setSettingsForm({ ...settingsForm, lantusDose: e.target.value })} placeholder="เช่น 20" />
+        <div style={{ marginTop: 8, fontSize: 12, color: "#64748b" }}>ยาออกฤทธิ์ยาว ฉีดตรงเวลาทุกคืน ไม่ปรับตาม Carb</div>
+      </div>
+      <div style={s.card}>
+        <div style={{ display: "flex", gap: 10 }}>
+          <div style={{ flex: 1 }}>
+            <label style={s.label}>Correction Factor</label>
+            <input type="number" style={{ ...s.input, fontSize: 16 }} value={settingsForm.correctionFactor}
+              onChange={(e) => setSettingsForm({ ...settingsForm, correctionFactor: e.target.value })} />
+          </div>
+          <div style={{ flex: 1 }}>
+            <label style={s.label}>เป้าหมายน้ำตาล</label>
+            <input type="number" style={{ ...s.input, fontSize: 16 }} value={settingsForm.correctionTarget}
+              onChange={(e) => setSettingsForm({ ...settingsForm, correctionTarget: e.target.value })} />
+          </div>
+        </div>
+        <div style={{ marginTop: 8, fontSize: 11, color: "#64748b" }}>CF = ค่าน้ำตาลที่ลดลงต่อ 1 unit ของ rapid-acting insulin</div>
+      </div>
+      <button style={s.calcBtn} onClick={saveSettings}>💾 บันทึกการตั้งค่า</button>
+    </div>
+  );
+
+  const renderHome = () => (
+    <div style={{ padding: "16px 0 80px" }}>
+      <div style={{ padding: "0 16px 16px" }}>
+        <div style={{ background: "linear-gradient(135deg,rgba(99,102,241,0.15),rgba(56,189,248,0.1))", border: "1px solid rgba(99,102,241,0.2)", borderRadius: 16, padding: 20 }}>
+          <div style={{ fontSize: 13, color: "#94a3b8" }}>โรงพยาบาลโพนทอง</div>
+          <div style={{ fontSize: 20, fontWeight: 800, color: "#e2e8f0", marginTop: 4 }}>{settings.patientName || "ผู้ป่วย"}{settings.hn ? ` · HN ${settings.hn}` : ""}</div>
+          <div style={{ marginTop: 16 }}>
+            <button onClick={() => setPage("calc")} style={{ ...s.calcBtn, fontSize: 15, padding: "13px" }}>💉 คำนวณ & บันทึกยา</button>
+          </div>
+        </div>
+      </div>
+      <div style={{ padding: "0 16px" }}>
+        <div style={{ fontSize: 16, fontWeight: 700, color: "#e2e8f0", marginBottom: 12 }}>บันทึกมื้อ</div>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+          {MEAL_TIMES.map((m) => {
+            const last = history.find((h) => h.meal === m.label);
+            return (
+              <button key={m.key} onClick={() => { setSelectedMeal(m.key); reset(); setPage("calc"); }}
+                style={{ background: "rgba(30,41,59,0.8)", border: "1px solid rgba(99,102,241,0.15)", borderRadius: 14, padding: 16, textAlign: "left", cursor: "pointer", color: "#f1f5f9", fontFamily: "inherit" }}>
+                <div style={{ fontSize: 22 }}>{m.label.split(" ")[0]}</div>
+                <div style={{ fontSize: 14, fontWeight: 700, marginTop: 4 }}>{m.label.split(" ")[1]}</div>
+                <div style={{ fontSize: 11, color: "#64748b" }}>{m.time}</div>
+                {last ? <div style={{ marginTop: 6, fontSize: 12, color: "#22c55e" }}>✓ {last.totalDose} units · {last.sugar} mg/dL</div>
+                      : <div style={{ marginTop: 6, fontSize: 12, color: "#475569" }}>ยังไม่ได้บันทึก</div>}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <div style={{ ...s.card, marginTop: 16 }}>
+        <div style={{ fontSize: 16, fontWeight: 700, color: "#fbbf24", marginBottom: 12 }}>⚠️ อาการที่ต้องระวัง</div>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+          <div style={{ background: "rgba(239,68,68,0.08)", borderRadius: 10, padding: 12, border: "1px solid rgba(239,68,68,0.2)" }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: "#ef4444" }}>น้ำตาลต่ำ &lt;70</div>
+            <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 4 }}>วิงเวียน ใจสั่น มือสั่น → จิบน้ำหวาน</div>
+          </div>
+          <div style={{ background: "rgba(249,115,22,0.08)", borderRadius: 10, padding: 12, border: "1px solid rgba(249,115,22,0.2)" }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: "#f97316" }}>น้ำตาลสูง &gt;250</div>
+            <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 4 }}>กระหายน้ำ ปัสสาวะบ่อย → แจ้งแพทย์</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div style={{ fontFamily: "'Sarabun','Noto Sans Thai',sans-serif", background: "linear-gradient(145deg,#0f172a 0%,#1e293b 50%,#0f172a 100%)", minHeight: "100vh", color: "#f1f5f9", maxWidth: 430, margin: "0 auto", position: "relative" }}>
+      {/* Header */}
+      <div style={{ background: "rgba(15,23,42,0.95)", backdropFilter: "blur(12px)", padding: "16px 20px 12px", borderBottom: "1px solid rgba(99,102,241,0.2)", position: "sticky", top: 0, zIndex: 10 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div>
+            <div style={{ fontSize: 22, fontWeight: 800, background: "linear-gradient(90deg,#818cf8,#38bdf8)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>💊 InsuCalc</div>
+            <div style={{ fontSize: 12, color: "#94a3b8", marginTop: 2 }}>
+              {page === "home" && "หน้าหลัก"}
+              {page === "calc" && `${meal && meal.label} · คำนวณขนาดยา`}
+              {page === "history" && "ประวัติการฉีดยา"}
+              {page === "carbcalc" && "🧮 นับ Carb จากอาหาร"}
+              {page === "settings" && "ตั้งค่า"}
+            </div>
+          </div>
+          <button onClick={openSettings} style={{ background: "rgba(99,102,241,0.15)", border: "1px solid rgba(99,102,241,0.3)", borderRadius: 10, padding: "8px 12px", color: "#818cf8", cursor: "pointer", fontSize: 18, fontFamily: "inherit" }}>⚙️</button>
+        </div>
+      </div>
+
+      {page === "home" && renderHome()}
+      {page === "calc" && renderCalc()}
+      {page === "carbcalc" && renderCarbCalc()}
+      {page === "history" && renderHistory()}
+      {page === "settings" && settingsForm && renderSettings()}
+
+      <nav style={{ position: "fixed", bottom: 0, left: "50%", transform: "translateX(-50%)", width: "100%", maxWidth: 430, background: "rgba(15,23,42,0.97)", backdropFilter: "blur(16px)", borderTop: "1px solid rgba(99,102,241,0.2)", display: "flex", padding: "8px 0 12px" }}>
+        {[{ id: "home", icon: "🏠", label: "หน้าหลัก" }, { id: "calc", icon: "💉", label: "คำนวณ" }, { id: "history", icon: "📋", label: "ประวัติ" }, { id: "settings", icon: "⚙️", label: "ตั้งค่า" }].map((n) => (
+          <button key={n.id} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 3, background: "none", border: "none", color: page === n.id ? "#818cf8" : "#475569", fontSize: 10, fontWeight: page === n.id ? 700 : 500, cursor: "pointer", fontFamily: "inherit", padding: "4px 0" }}
+            onClick={() => { if (n.id === "settings") openSettings(); else setPage(n.id); }}>
+            <span style={{ fontSize: 22 }}>{n.icon}</span>
+            <span>{n.label}</span>
+          </button>
+        ))}
+      </nav>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('app')).render(<App />);
+</script>
+</body>
+</html>
